@@ -40,7 +40,7 @@ HUMANIZER_DIR = Path(os.environ.get("HUMANIZER_DIR", "models/humanizer"))
 
 DETECTOR_BASE_MODEL = "aubmindlab/bert-base-arabertv02"
 MAX_LEN = 256
-AI_LABEL_PREFIX = "ai"  # id2label في النوتبوك: {0:"human", 1:"ai"} — المقارنة case-insensitive تحت
+AI_LABEL_PREFIX = "ai"
 
 ALLOWED_ORIGINS = [
     o.strip() for o in os.environ.get("ALLOWED_ORIGINS", "https://ahmed-hazem-1.github.io").split(",") if o.strip()
@@ -68,7 +68,7 @@ def _download_drive_folder(folder_id: str, dest: Path) -> bool:
     if dest.exists() and any(dest.iterdir()):
         return True
     dest.mkdir(parents=True, exist_ok=True)
-    import gdown  # استيراد هنا عشان السيرفر يشتغل حتى لو gdown مش مستخدمة فعلياً بعد
+    import gdown
 
     gdown.download_folder(id=folder_id, output=str(dest), quiet=False, use_cookies=False)
     if not any(dest.iterdir()):
