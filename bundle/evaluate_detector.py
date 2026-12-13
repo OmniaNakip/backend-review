@@ -85,7 +85,11 @@ def load_test_set(path):
 def evaluate_detector(df, api_base, threshold, session, timeout, retries):
     rows = []
     for _, row in df.iterrows():
-        data = call_with_retry(session, f"{api_base}/detect", {"text": str(row["text"])}, timeout, retries)
+        data = call_with_retry(
+            session, f"{api_base}/detect",
+            {"text": str(row["text"]), "threshold": float(threshold)},
+            timeout, retries,
+        )
         score = clamp_score(data.get("overall_ai_score", 0))
         predicted = "AI" if score >= threshold else "Human"
         correct = predicted == row["label"]
@@ -132,7 +136,11 @@ def evaluate_humanizer(df, api_base, threshold, session, timeout, retries, sampl
     results = []
     for _, row in ai_rows.iterrows():
         text = str(row["text"])
-        detect_data = call_with_retry(session, f"{api_base}/detect", {"text": text}, timeout, retries)
+        detect_data = call_with_retry(
+            session, f"{api_base}/detect",
+            {"text": text, "threshold": float(threshold)},
+            timeout, retries,
+        )
         before_score = clamp_score(detect_data.get("overall_ai_score", 0))
         chunks = detect_data.get("chunks", [])
         if not chunks:
@@ -146,8 +154,8 @@ def evaluate_humanizer(df, api_base, threshold, session, timeout, retries, sampl
         after_score = clamp_score(hum_data.get("overall_ai_score", before_score))
         hum_chunks = hum_data.get("chunks", [])
         rewritten = sum(1 for c in hum_chunks if c.get("was_rewritten"))
-        # تقدير "نسبة الحفاظ على النص": نسبة المقاطع التي لم تُعَد صياغتها.
-        preservation_pct = round((1 - rewritten / len(hum_chunks)) * 100, 1) if hum_chunks else 100.0
+        # This measures unchanged chunks, not semantic meaning preservation.
+        unchanged_chunk_pct = round((1 - rewritten / len(hum_chunks)) * 100, 1) if hum_chunks else 100.0
 
         results.append({
             "sample_id": row["sample_id"],
@@ -155,7 +163,7 @@ def evaluate_humanizer(df, api_base, threshold, session, timeout, retries, sampl
             "after": after_score,
             "chunks_total": len(hum_chunks),
             "chunks_rewritten": rewritten,
-            "preservation_pct": preservation_pct,
+            "unchanged_chunk_pct": unchanged_chunk_pct,
             "flagged_before": before_score >= threshold,
             "flagged_after": after_score >= threshold,
         })
@@ -172,7 +180,7 @@ def summarize_humanizer(results):
         "flagged_before": sum(1 for r in results if r["flagged_before"]),
         "flagged_after": sum(1 for r in results if r["flagged_after"]),
         "avg_score_drop": round(sum(r["before"] - r["after"] for r in results) / len(results), 1),
-        "preservation_pct": round(sum(r["preservation_pct"] for r in results) / len(results), 1),
+        "unchanged_chunk_pct": round(sum(r["unchanged_chunk_pct"] for r in results) / len(results), 1),
     }
 
 
