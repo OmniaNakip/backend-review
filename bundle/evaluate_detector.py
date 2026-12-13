@@ -1,28 +1,4 @@
-"""
-مِرصد — تقييم الكاشف والمُحسّن (Detector & Humanizer Evaluation)
-==================================================================
-يستدعي نقطتي /detect و /humanize من خادم الـFastAPI المنشور (العقد الموثّق في
-README.md لمستودع NLU-BFCAI)، يقيس أداء الكاشف (Precision / Recall / F1 /
-Accuracy + مصفوفة الالتباس) على مجموعة اختبار AIRABIC، ثم يقيس فعالية المُحسّن
-(نسبة خفض درجة الذكاء الاصطناعي)، ويكتب النتائج في ملف بنفس شكل benchmarks.json
-تماماً — جاهز لاستبدال النسخة التوضيحية (is_placeholder) في المستودع مباشرة.
 
-التثبيت:
-    pip install pandas openpyxl requests
-
-الاستخدام الأساسي:
-    python evaluate_detector.py --api-base https://YOUR-SPACE.hf.space \
-        --test-file Arabic_AI_Detector_Test_Set_40.xlsx
-
-ملاحظات:
-    - الـSpace الساكن (مجاني) قد يستغرق حتى ~45 ثانية ليستيقظ على أول طلب؛
-      هذا طبيعي ولا يعني تعطل الخادم (رفعنا المهلة الافتراضية لتستوعب ذلك).
-    - النسب في الاستجابة تُقرأ 0-100 وتُصحَّح تلقائياً لو وصلت بصيغة 0-1،
-      بنفس منطق clampScore في api.js.
-    - لتقييم الكاشف فقط بدون المُحسّن: أضف --skip-humanizer.
-    - تذكّري ملاحظة ملف الاختبار: تأكدي إن مفيش overlap بين نصوص الاختبار
-      وبيانات تدريب الـdetector قبل اعتماد الأرقام النهائية في العرض.
-"""
 import argparse
 import json
 import sys
@@ -36,7 +12,6 @@ import requests
 
 
 def clamp_score(value):
-    """يطابق clampScore في api.js: يقبل 0-1 أو 0-100 ويعيد نسبة بمنزلة عشرية واحدة."""
     try:
         num = float(value)
     except (TypeError, ValueError):
