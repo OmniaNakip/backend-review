@@ -9,8 +9,6 @@ from pathlib import Path
 import pandas as pd
 import requests
 
-
-
 def clamp_score(value):
     try:
         num = float(value)
@@ -18,7 +16,6 @@ def clamp_score(value):
         return 0.0
     scaled = num * 100 if 0 <= num <= 1 else num
     return round(min(100.0, max(0.0, scaled)), 1)
-
 
 def call_with_retry(session, url, payload, timeout, retries):
     last_err = None
@@ -33,8 +30,7 @@ def call_with_retry(session, url, payload, timeout, retries):
                 wait = min(10, 2 ** attempt)
                 print(f"    Attempt {attempt} failed: {exc}. Retrying in {wait}s.", file=sys.stderr)
                 time.sleep(wait)
-    raise RuntimeError(f"فشل الاتصال بـ {url} بعد {retries} محاولات: {last_err}")
-
+    raise RuntimeError(f"Request to {url} failed after {retries} attempts: {last_err}")
 
 def load_test_set(path):
     df = pd.read_excel(path, sheet_name="Test Set")
@@ -47,8 +43,6 @@ def load_test_set(path):
     if bad:
         raise ValueError(f"Unexpected label values: {bad}. Expected only Human or AI.")
     return df
-
-
 
 def evaluate_detector(df, api_base, threshold, session, timeout, retries):
     rows = []
@@ -73,9 +67,8 @@ def evaluate_detector(df, api_base, threshold, session, timeout, retries):
         print(f"  {row['sample_id']}: actual={row['label']:<5} score={score:5.1f}%  {mark}")
     return rows
 
-
 def confusion_and_f1(rows):
-    """AI هي الفئة الموجبة (positive class)، كما في منهجية ملف الاختبار."""
+    """Calculate metrics with AI as the positive class."""
     tp = sum(1 for r in rows if r["true_label"] == "AI" and r["predicted_label"] == "AI")
     fp = sum(1 for r in rows if r["true_label"] == "Human" and r["predicted_label"] == "AI")
     fn = sum(1 for r in rows if r["true_label"] == "AI" and r["predicted_label"] == "Human")
@@ -93,8 +86,6 @@ def confusion_and_f1(rows):
         "test_size": total,
         "confusion_matrix": {"tp": tp, "fp": fp, "fn": fn, "tn": tn},
     }
-
-
 
 def evaluate_humanizer(df, api_base, threshold, session, timeout, retries, sample_n):
     ai_rows = df[df["label"] == "AI"].head(sample_n)
@@ -135,7 +126,6 @@ def evaluate_humanizer(df, api_base, threshold, session, timeout, retries, sampl
               f"({rewritten}/{len(hum_chunks)} chunks rewritten)")
     return results
 
-
 def summarize_humanizer(results):
     if not results:
         return None
@@ -147,12 +137,9 @@ def summarize_humanizer(results):
         "unchanged_chunk_pct": round(sum(r["unchanged_chunk_pct"] for r in results) / len(results), 1),
     }
 
-
 def build_score_reduction(humanizer_results, top_n=4):
     ranked = sorted(humanizer_results, key=lambda r: r["before"] - r["after"], reverse=True)
     return [{"name": r["sample_id"], "before": r["before"], "after": r["after"]} for r in ranked[:top_n]]
-
-
 
 def main():
     parser = argparse.ArgumentParser(
@@ -225,7 +212,6 @@ def main():
     print("\nSaved output files:")
     print(f"  - {args.out_json}  -> Copy its contents into benchmarks.json after review.")
     print(f"  - {args.out_csv}   -> Per-sample predictions for review.")
-
 
 if __name__ == "__main__":
     main()
