@@ -30,7 +30,7 @@ from pydantic import BaseModel, Field
 
 
 DEFAULT_DETECTOR_FOLDER_ID = "1idp3TCcHrkog56Y5PuMBff9nF76G0ngf"
-DEFAULT_HUMANIZER_FOLDER_ID = ""  # هتحطي هنا (أو في env) رابط مجلد آلاء لما يوصلك
+DEFAULT_HUMANIZER_FOLDER_ID = ""
 
 DETECTOR_FOLDER_ID = os.environ.get("DETECTOR_FOLDER_ID", DEFAULT_DETECTOR_FOLDER_ID).strip()
 HUMANIZER_FOLDER_ID = os.environ.get("HUMANIZER_FOLDER_ID", DEFAULT_HUMANIZER_FOLDER_ID).strip()
@@ -38,7 +38,7 @@ HUMANIZER_FOLDER_ID = os.environ.get("HUMANIZER_FOLDER_ID", DEFAULT_HUMANIZER_FO
 DETECTOR_DIR = Path(os.environ.get("DETECTOR_DIR", "models/detector"))
 HUMANIZER_DIR = Path(os.environ.get("HUMANIZER_DIR", "models/humanizer"))
 
-DETECTOR_BASE_MODEL = "aubmindlab/bert-base-arabertv02"  # لازم يفضل نفسه بتاع التدريب (علشان الـ preprocessor)
+DETECTOR_BASE_MODEL = "aubmindlab/bert-base-arabertv02"
 MAX_LEN = 256
 AI_LABEL_PREFIX = "ai"  # id2label في النوتبوك: {0:"human", 1:"ai"} — المقارنة case-insensitive تحت
 
@@ -240,7 +240,7 @@ def rewrite_chunk(text: str) -> str:
             num_return_sequences=1,
         )
     rewritten = tok.decode(out[0], skip_special_tokens=True).strip()
-    return rewritten or text  # لو التوليد رجع فاضي، نحافظ على النص الأصلي بدل ما نمسحه
+    return rewritten or text
 
 
 @app.post("/humanize", response_model=HumanizeResponse)
