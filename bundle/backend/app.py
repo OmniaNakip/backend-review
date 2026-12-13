@@ -28,11 +28,7 @@ from fastapi import FastAPI, HTTPException
 from fastapi.middleware.cors import CORSMiddleware
 from pydantic import BaseModel, Field
 
-# ---------------------------------------------------------------------------
-# الإعدادات
-# ---------------------------------------------------------------------------
 
-# من رابط Drive اللي بعتيه: drive.google.com/drive/folders/<ID>
 DEFAULT_DETECTOR_FOLDER_ID = "1idp3TCcHrkog56Y5PuMBff9nF76G0ngf"
 DEFAULT_HUMANIZER_FOLDER_ID = ""  # هتحطي هنا (أو في env) رابط مجلد آلاء لما يوصلك
 
@@ -58,9 +54,6 @@ app.add_middleware(
     allow_headers=["*"],
 )
 
-# ---------------------------------------------------------------------------
-# تحميل الأوزان (مرة واحدة، عند أول استخدام — lazy loading)
-# ---------------------------------------------------------------------------
 
 _detector_pipeline = None
 _detector_prep = None
@@ -129,9 +122,6 @@ def get_humanizer():
     return _humanizer_tokenizer, _humanizer_model
 
 
-# ---------------------------------------------------------------------------
-# منطق الكشف
-# ---------------------------------------------------------------------------
 
 def ai_score_for_text(text: str) -> float:
     """نسبة AI من 0 إلى 100 لنص كامل (مقطع أو نص بأكمله)."""
@@ -169,13 +159,9 @@ def split_into_chunks(text: str, min_len: int = 20) -> List[str]:
     return merged
 
 
-# ---------------------------------------------------------------------------
-# نماذج الطلب/الاستجابة — نفس أسماء الحقول الموجودة في README بالظبط
-# ---------------------------------------------------------------------------
 
 class DetectRequest(BaseModel):
     text: str = Field(..., max_length=20000)
-    # Keep chunk labels consistent with the threshold selected in the frontend.
     threshold: float = Field(60.0, ge=30.0, le=90.0)
 
 
@@ -206,9 +192,6 @@ class HumanizeResponse(BaseModel):
     chunks: List[HumanizedChunk]
 
 
-# ---------------------------------------------------------------------------
-# المسارات
-# ---------------------------------------------------------------------------
 
 @app.get("/")
 def health():
@@ -230,7 +213,6 @@ def detect(req: DetectRequest):
     chunk_texts = split_into_chunks(text)
     chunks: List[Chunk] = []
     for i, chunk_text in enumerate(chunk_texts):
-        # Run AraBERT once per chunk; reuse the score for both the score and label.
         chunk_score = ai_score_for_text(chunk_text)
         chunks.append(Chunk(
             id=i,
@@ -263,7 +245,6 @@ def rewrite_chunk(text: str) -> str:
 
 @app.post("/humanize", response_model=HumanizeResponse)
 def humanize(req: HumanizeRequest):
-    # Fail deterministically before running detection, even when no chunk crosses the threshold.
     if not HUMANIZER_FOLDER_ID:
         raise HTTPException(
             status_code=503,
@@ -296,15 +277,10 @@ def humanize(req: HumanizeRequest):
     return HumanizeResponse(previous_ai_score=prev_overall, overall_ai_score=new_overall, chunks=new_chunks)
 
 
-# ---------------------------------------------------------------------------
-# Hugging Face Gradio Space entrypoint
-# ---------------------------------------------------------------------------
 
 import gradio as gr
 import uvicorn
 
-# Keep the existing FastAPI endpoints (/ , /detect, /humanize) unchanged.
-# The Gradio UI is mounted separately at /ui for a quick manual smoke test.
 with gr.Blocks(title="Mirsad Arabic AI Detector") as gradio_demo:
     gr.Markdown("# Mirsad — Arabic AI Detector")
     gr.Markdown("واجهة اختبار بسيطة. الواجهة الأساسية تتصل بمسارات FastAPI: /detect و /humanize.")
@@ -318,8 +294,6 @@ with gr.Blocks(title="Mirsad Arabic AI Detector") as gradio_demo:
         return result.model_dump()
     detect_button.click(_gradio_detect, inputs=sample_text, outputs=detect_output, api_name="detect_ui")
 
-# Hugging Face Gradio Spaces execute app.py. Uvicorn serves the FastAPI app,
-# while Gradio is mounted at /ui and the existing JSON API stays at /detect,/humanize.
 app = gr.mount_gradio_app(app, gradio_demo, path="/ui")
 
 if __name__ == "__main__":
