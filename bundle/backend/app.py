@@ -263,12 +263,6 @@ with gr.Blocks(title="Mirsad Arabic AI Detector") as demo:
         )
         detect_button = gr.Button("Detect")
         detect_output = gr.JSON(label="Detection result")
-        detect_button.click(
-            detect_api,
-            inputs=[input_text, detect_threshold],
-            outputs=[detect_output, chunks_input],
-            api_name="detect",
-        )
 
     with gr.Tab("Humanize"):
         chunks_input = gr.JSON(label="Detection chunks")
@@ -287,6 +281,13 @@ with gr.Blocks(title="Mirsad Arabic AI Detector") as demo:
             outputs=humanize_output,
             api_name="humanize",
         )
+
+    detect_button.click(
+        detect_api,
+        inputs=[input_text, detect_threshold],
+        outputs=[detect_output, chunks_input],
+        api_name="detect",
+    )
 
 
 if __name__ == "__main__":
