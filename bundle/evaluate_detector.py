@@ -1,4 +1,3 @@
-#!/usr/bin/env python3
 """
 مِرصد — تقييم الكاشف والمُحسّن (Detector & Humanizer Evaluation)
 ==================================================================
@@ -35,9 +34,6 @@ import pandas as pd
 import requests
 
 
-# ---------------------------------------------------------------------------
-# أدوات مساعدة
-# ---------------------------------------------------------------------------
 
 def clamp_score(value):
     """يطابق clampScore في api.js: يقبل 0-1 أو 0-100 ويعيد نسبة بمنزلة عشرية واحدة."""
@@ -56,7 +52,7 @@ def call_with_retry(session, url, payload, timeout, retries):
             resp = session.post(url, json=payload, timeout=timeout)
             resp.raise_for_status()
             return resp.json()
-        except Exception as exc:  # noqa: BLE001 - نريد إعادة المحاولة لأي خطأ شبكة/HTTP
+        except Exception as exc:
             last_err = exc
             if attempt < retries:
                 wait = min(10, 2 ** attempt)
@@ -78,9 +74,6 @@ def load_test_set(path):
     return df
 
 
-# ---------------------------------------------------------------------------
-# تقييم الكاشف
-# ---------------------------------------------------------------------------
 
 def evaluate_detector(df, api_base, threshold, session, timeout, retries):
     rows = []
@@ -127,9 +120,6 @@ def confusion_and_f1(rows):
     }
 
 
-# ---------------------------------------------------------------------------
-# تقييم المُحسّن (نسب التحسن / الخفض)
-# ---------------------------------------------------------------------------
 
 def evaluate_humanizer(df, api_base, threshold, session, timeout, retries, sample_n):
     ai_rows = df[df["label"] == "AI"].head(sample_n)
@@ -154,7 +144,6 @@ def evaluate_humanizer(df, api_base, threshold, session, timeout, retries, sampl
         after_score = clamp_score(hum_data.get("overall_ai_score", before_score))
         hum_chunks = hum_data.get("chunks", [])
         rewritten = sum(1 for c in hum_chunks if c.get("was_rewritten"))
-        # This measures unchanged chunks, not semantic meaning preservation.
         unchanged_chunk_pct = round((1 - rewritten / len(hum_chunks)) * 100, 1) if hum_chunks else 100.0
 
         results.append({
@@ -189,9 +178,6 @@ def build_score_reduction(humanizer_results, top_n=4):
     return [{"name": r["sample_id"], "before": r["before"], "after": r["after"]} for r in ranked[:top_n]]
 
 
-# ---------------------------------------------------------------------------
-# main
-# ---------------------------------------------------------------------------
 
 def main():
     parser = argparse.ArgumentParser(
