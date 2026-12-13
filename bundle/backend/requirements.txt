@@ -1,10 +1,9 @@
-fastapi
-uvicorn[standard]
-pydantic
-torch
+gradio==5.50.0
+spaces
+torch>=2.8.0
 transformers
 arabert
 farasapy
 pyarabic
 gdown
-gradio>=5.0,<7
+pydantic>=2.0
