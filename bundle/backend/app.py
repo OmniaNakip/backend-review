@@ -2,7 +2,7 @@
 import os
 import re
 from pathlib import Path
-from typing import List, Optional
+from typing import List
 
 from fastapi import FastAPI, HTTPException
 from fastapi.middleware.cors import CORSMiddleware
@@ -26,7 +26,7 @@ ALLOWED_ORIGINS = [
     o.strip() for o in os.environ.get("ALLOWED_ORIGINS", "https://ahmed-hazem-1.github.io").split(",") if o.strip()
 ]
 
-app = FastAPI(title="مِرصد API")
+app = FastAPI(title="Mirsad API")
 app.add_middleware(
     CORSMiddleware,
     allow_origins=ALLOWED_ORIGINS,
@@ -42,7 +42,7 @@ _humanizer_model = None
 
 
 def _download_drive_folder(folder_id: str, dest: Path) -> bool:
-    """يحمّل مجلد Drive بالكامل (gdown) لو لسه مش محمّل. يرجع False لو مفيش ID."""
+    """Download a Google Drive folder if it is not already available."""
     if not folder_id:
         return False
     if dest.exists() and any(dest.iterdir()):
@@ -53,18 +53,18 @@ def _download_drive_folder(folder_id: str, dest: Path) -> bool:
     gdown.download_folder(id=folder_id, output=str(dest), quiet=False, use_cookies=False)
     if not any(dest.iterdir()):
         raise RuntimeError(
-            f"فشل تحميل مجلد Drive ({folder_id}) — تأكدي إن صلاحية المشاركة 'Anyone with the link'."
+            f"Failed to download Google Drive folder ({folder_id}). Make sure link sharing is enabled."
         )
     return True
 
 
 def get_detector():
-    """يرجّع (pipeline تصنيف, ArabertPreprocessor) محمّلين مرة واحدة فقط."""
+    """Load and cache the detector pipeline and AraBERT preprocessor."""
     global _detector_pipeline, _detector_prep
     if _detector_pipeline is None:
         ok = _download_drive_folder(DETECTOR_FOLDER_ID, DETECTOR_DIR)
         if not ok:
-            raise HTTPException(503, "نموذج الكاشف غير مهيأ: DETECTOR_FOLDER_ID مفقود.")
+            raise HTTPException(503, "Detector is not configured: DETECTOR_FOLDER_ID is missing.")
         import torch
         from transformers import pipeline
         from arabert.preprocess import ArabertPreprocessor
@@ -87,8 +87,8 @@ def get_humanizer():
         if not HUMANIZER_FOLDER_ID:
             raise HTTPException(
                 503,
-                "نموذج المُحسّن غير متاح بعد — ابعتي رابط مجلد Drive بتاع آلاء (AraT5-base) "
-                "وحطيه في HUMANIZER_FOLDER_ID.",
+                "The humanizer is unavailable. Configure HUMANIZER_FOLDER_ID with the AraT5 model folder. "
+                "Set the folder ID in HUMANIZER_FOLDER_ID.",
             )
         _download_drive_folder(HUMANIZER_FOLDER_ID, HUMANIZER_DIR)
         import torch
@@ -103,7 +103,7 @@ def get_humanizer():
 
 
 def ai_score_for_text(text: str) -> float:
-    """نسبة AI من 0 إلى 100 لنص كامل (مقطع أو نص بأكمله)."""
+    """Return the AI probability percentage for a text."""
     text = text.strip()
     if not text:
         return 0.0
@@ -121,7 +121,7 @@ _SENTENCE_RE = re.compile(r"[^.!؟\n]+[.!؟]?")
 
 
 def split_into_chunks(text: str, min_len: int = 20) -> List[str]:
-    """تقسيم بسيط لجمل/مقاطع عربية، مع دمج الأجزاء القصيرة جداً بالمقطع التالي."""
+    """Split text into sentence-like chunks and merge very short parts."""
     blocks = [b for b in re.split(r"\n+", text) if b.strip()]
     raw_parts: List[str] = []
     for block in blocks:
@@ -176,7 +176,7 @@ class HumanizeResponse(BaseModel):
 def health():
     return {
         "status": "ok",
-        "service": "مِرصد API",
+        "service": "Mirsad API",
         "detector_ready": _detector_pipeline is not None,
         "humanizer_configured": bool(HUMANIZER_FOLDER_ID),
     }
@@ -186,7 +186,7 @@ def health():
 def detect(req: DetectRequest):
     text = req.text.strip()
     if not text:
-        raise HTTPException(400, "النص فارغ.")
+        raise HTTPException(400, "Text cannot be empty.")
 
     overall = ai_score_for_text(text)
     chunk_texts = split_into_chunks(text)
@@ -203,7 +203,7 @@ def detect(req: DetectRequest):
 
 
 def rewrite_chunk(text: str) -> str:
-    """إعادة صياغة مقطع واحد بـ AraT5-base، بنفس معاملات التوليد المتفق عليها."""
+    """Rewrite one text chunk using AraT5-base."""
     import torch
 
     tok, model = get_humanizer()
@@ -227,10 +227,10 @@ def humanize(req: HumanizeRequest):
     if not HUMANIZER_FOLDER_ID:
         raise HTTPException(
             status_code=503,
-            detail="نموذج المُحسّن غير متاح بعد — لم يتم ضبط HUMANIZER_FOLDER_ID.",
+            detail="The humanizer is unavailable because HUMANIZER_FOLDER_ID is not configured.",
         )
     if not req.chunks:
-        raise HTTPException(400, "لا توجد مقاطع لإعادة الصياغة.")
+        raise HTTPException(400, "No text chunks were provided for rewriting.")
 
     prev_text = " ".join(c.text for c in req.chunks)
     prev_overall = ai_score_for_text(prev_text)
@@ -262,13 +262,13 @@ import uvicorn
 
 with gr.Blocks(title="Mirsad Arabic AI Detector") as gradio_demo:
     gr.Markdown("# Mirsad — Arabic AI Detector")
-    gr.Markdown("واجهة اختبار بسيطة. الواجهة الأساسية تتصل بمسارات FastAPI: /detect و /humanize.")
-    sample_text = gr.Textbox(label="Arabic text", lines=8, placeholder="الصقي النص العربي هنا...")
+    gr.Markdown("Use this page to test the Arabic AI detector. The frontend can call the FastAPI endpoints: /detect and /humanize.")
+    sample_text = gr.Textbox(label="Arabic text", lines=8, placeholder="Paste Arabic text here...")
     detect_button = gr.Button("Detect")
     detect_output = gr.JSON(label="Detection result")
     def _gradio_detect(text):
         if not text or not text.strip():
-            return {"error": "النص فارغ"}
+            return {"error": "Text cannot be empty."}
         result = detect(DetectRequest(text=text))
         return result.model_dump()
     detect_button.click(_gradio_detect, inputs=sample_text, outputs=detect_output, api_name="detect_ui")
