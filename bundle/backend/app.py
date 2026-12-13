@@ -108,11 +108,11 @@ def ai_score_for_text(text: str) -> float:
     return round(score if is_ai_label else 100.0 - score, 1)
 
 
-_SENTENCE_RE = re.compile(r"[^.!؟\\n]+[.!؟]?")
+_SENTENCE_RE = re.compile(r"[^.!؟\n]+[.!؟]?")
 
 
 def split_into_chunks(text: str, min_len: int = 20) -> List[str]:
-    blocks = [block for block in re.split(r"\\n+", text) if block.strip()]
+    blocks = [block for block in re.split(r"\n+", text) if block.strip()]
     parts: List[str] = []
 
     for block in blocks:
