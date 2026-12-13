@@ -232,7 +232,8 @@ def humanize_chunks(chunks: list, threshold: float = 60.0) -> dict:
 
 @spaces.GPU
 def detect_api(text: str, threshold: float):
-    return detect_text(text, threshold)
+    result = detect_text(text, threshold)
+    return result, result["chunks"]
 
 
 @spaces.GPU
@@ -265,7 +266,7 @@ with gr.Blocks(title="Mirsad Arabic AI Detector") as demo:
         detect_button.click(
             detect_api,
             inputs=[input_text, detect_threshold],
-            outputs=detect_output,
+            outputs=[detect_output, chunks_input],
             api_name="detect",
         )
 
