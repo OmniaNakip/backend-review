@@ -1,24 +1,4 @@
-"""
-مِرصد — خادم الكاشف والمُحسّن (FastAPI)
-==========================================
-يطابق العقد الموثّق في README.md لمستودع NLU-BFCAI بالظبط:
-  POST /detect    {text}                       -> {overall_ai_score, chunks:[{id,text,ai_prob,is_ai}]}
-  POST /humanize  {chunks, threshold}           -> {previous_ai_score, overall_ai_score, chunks:[{..., was_rewritten}]}
 
-الكاشف (AraBERTv02):
-  - مبني بالظبط على detector_training.ipynb: aubmindlab/bert-base-arabertv02 + ArabertPreprocessor
-    + AutoModelForSequenceClassification (id2label={0:"human",1:"ai"}).
-  - الأوزان تتحمّل تلقائياً من Google Drive (DETECTOR_FOLDER_ID) أول مرة السيرفر يشتغل.
-
-المُحسّن (AraT5-base):
-  - لسه مش موصول — HUMANIZER_FOLDER_ID فاضي. حطي رابط مجلد آلاء في متغير البيئة ده
-    (أو عدّلي DEFAULT_HUMANIZER_FOLDER_ID تحت) وهيشتغل من غير أي تعديل تاني في الكود.
-    لحد ما يتحط، /humanize بترجع 503 برسالة واضحة بدل ما تكسر.
-
-التشغيل محلياً:
-    pip install -r requirements.txt
-    uvicorn app:app --host 0.0.0.0 --port 7860
-"""
 import os
 import re
 from pathlib import Path
@@ -102,7 +82,6 @@ def get_detector():
 
 
 def get_humanizer():
-    """يرجّع (tokenizer, model) بتاع AraT5. يرمي 503 واضح لو HUMANIZER_FOLDER_ID لسه فاضي."""
     global _humanizer_tokenizer, _humanizer_model
     if _humanizer_model is None:
         if not HUMANIZER_FOLDER_ID:
