@@ -294,3 +294,33 @@ def humanize(req: HumanizeRequest):
 
     new_overall = ai_score_for_text(" ".join(c.text for c in new_chunks))
     return HumanizeResponse(previous_ai_score=prev_overall, overall_ai_score=new_overall, chunks=new_chunks)
+
+
+# ---------------------------------------------------------------------------
+# Hugging Face Gradio Space entrypoint
+# ---------------------------------------------------------------------------
+
+import gradio as gr
+import uvicorn
+
+# Keep the existing FastAPI endpoints (/ , /detect, /humanize) unchanged.
+# The Gradio UI is mounted separately at /ui for a quick manual smoke test.
+with gr.Blocks(title="Mirsad Arabic AI Detector") as gradio_demo:
+    gr.Markdown("# Mirsad — Arabic AI Detector")
+    gr.Markdown("واجهة اختبار بسيطة. الواجهة الأساسية تتصل بمسارات FastAPI: /detect و /humanize.")
+    sample_text = gr.Textbox(label="Arabic text", lines=8, placeholder="الصقي النص العربي هنا...")
+    detect_button = gr.Button("Detect")
+    detect_output = gr.JSON(label="Detection result")
+    def _gradio_detect(text):
+        if not text or not text.strip():
+            return {"error": "النص فارغ"}
+        result = detect(DetectRequest(text=text))
+        return result.model_dump()
+    detect_button.click(_gradio_detect, inputs=sample_text, outputs=detect_output, api_name="detect_ui")
+
+# Hugging Face Gradio Spaces execute app.py. Uvicorn serves the FastAPI app,
+# while Gradio is mounted at /ui and the existing JSON API stays at /detect,/humanize.
+app = gr.mount_gradio_app(app, gradio_demo, path="/ui")
+
+if __name__ == "__main__":
+    uvicorn.run(app, host="0.0.0.0", port=7860)
