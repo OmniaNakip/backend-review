@@ -31,7 +31,7 @@ def call_with_retry(session, url, payload, timeout, retries):
             last_err = exc
             if attempt < retries:
                 wait = min(10, 2 ** attempt)
-                print(f"    (محاولة {attempt} فشلت: {exc} — إعادة المحاولة بعد {wait}s)", file=sys.stderr)
+                print(f"    Attempt {attempt} failed: {exc}. Retrying in {wait}s.", file=sys.stderr)
                 time.sleep(wait)
     raise RuntimeError(f"فشل الاتصال بـ {url} بعد {retries} محاولات: {last_err}")
 
@@ -41,11 +41,11 @@ def load_test_set(path):
     required = {"sample_id", "text", "label"}
     missing = required - set(df.columns)
     if missing:
-        raise ValueError(f"الأعمدة الناقصة في ملف الاختبار: {missing}")
+        raise ValueError(f"Missing required test-set columns: {missing}")
     df["label"] = df["label"].astype(str).str.strip()
     bad = set(df["label"].unique()) - {"Human", "AI"}
     if bad:
-        raise ValueError(f"قيم غير متوقعة في عمود label: {bad} (المتوقع Human أو AI فقط)")
+        raise ValueError(f"Unexpected label values: {bad}. Expected only Human or AI.")
     return df
 
 
@@ -69,8 +69,8 @@ def evaluate_detector(df, api_base, threshold, session, timeout, retries):
             "correct": correct,
             "_chunks": data.get("chunks", []),
         })
-        mark = "✓" if correct else f"✗ توقع {predicted}"
-        print(f"  {row['sample_id']}: الحقيقي={row['label']:<5} الدرجة={score:5.1f}%  {mark}")
+        mark = "PASS" if correct else f"FAIL (predicted {predicted})"
+        print(f"  {row['sample_id']}: actual={row['label']:<5} score={score:5.1f}%  {mark}")
     return rows
 
 
@@ -109,7 +109,7 @@ def evaluate_humanizer(df, api_base, threshold, session, timeout, retries, sampl
         before_score = clamp_score(detect_data.get("overall_ai_score", 0))
         chunks = detect_data.get("chunks", [])
         if not chunks:
-            print(f"  {row['sample_id']}: لا توجد مقاطع من /detect — تم تخطيها")
+            print(f"  {row['sample_id']}: /detect returned no chunks. Skipping.")
             continue
 
         hum_data = call_with_retry(
@@ -132,7 +132,7 @@ def evaluate_humanizer(df, api_base, threshold, session, timeout, retries, sampl
             "flagged_after": after_score >= threshold,
         })
         print(f"  {row['sample_id']}: {before_score:5.1f}% → {after_score:5.1f}%  "
-              f"(أُعيدت صياغة {rewritten}/{len(hum_chunks)} مقطع)")
+              f"({rewritten}/{len(hum_chunks)} chunks rewritten)")
     return results
 
 
@@ -156,47 +156,47 @@ def build_score_reduction(humanizer_results, top_n=4):
 
 def main():
     parser = argparse.ArgumentParser(
-        description="تقييم كاشف ومُحسّن النصوص العربية (مِرصد) على مجموعة اختبار AIRABIC",
+        description="Evaluate the Arabic AI detector and humanizer on the AIRABIC test set",
         formatter_class=argparse.RawDescriptionHelpFormatter,
     )
-    parser.add_argument("--api-base", required=True, help="رابط الخادم، مثال: https://your-space.hf.space")
+    parser.add_argument("--api-base", required=True, help="Backend URL, for example: https://your-space.hf.space")
     parser.add_argument("--test-file", default="Arabic_AI_Detector_Test_Set_40.xlsx")
-    parser.add_argument("--threshold", type=float, default=60.0, help="نفس عتبة الواجهة (افتراضياً 60)")
+    parser.add_argument("--threshold", type=float, default=60.0, help="Frontend threshold (default: 60)")
     parser.add_argument("--humanize-sample", type=int, default=20,
-                         help="كم عينة AI تُستخدم لتقييم المُحسّن (افتراضياً كل عينات AI)")
+                         help="Number of AI samples used to evaluate the humanizer")
     parser.add_argument("--out-json", default="benchmarks_measured.json")
     parser.add_argument("--out-csv", default="detector_predictions.csv")
     parser.add_argument("--timeout", type=float, default=60.0,
-                         help="مهلة الطلب بالثواني (الـSpace الساكن يحتاج وقتاً ليستيقظ)")
+                         help="Request timeout in seconds")
     parser.add_argument("--retries", type=int, default=3)
-    parser.add_argument("--skip-humanizer", action="store_true", help="تقييم الكاشف فقط")
+    parser.add_argument("--skip-humanizer", action="store_true", help="Evaluate only the detector")
     args = parser.parse_args()
 
     api_base = args.api_base.rstrip("/")
     session = requests.Session()
 
-    print(f"تحميل مجموعة الاختبار من {args.test_file} ...")
+    print(f"Loading test set from {args.test_file}...")
     df = load_test_set(args.test_file)
     n_ai = int((df["label"] == "AI").sum())
     n_human = int((df["label"] == "Human").sum())
-    print(f"عدد العينات: {len(df)}  ({n_ai} AI / {n_human} Human)\n")
-    print("تنبيه: أول طلب قد يستغرق حتى 45 ثانية لو الـSpace نايم — الانتظار طبيعي.\n")
+    print(f"Samples: {len(df)} ({n_ai} AI / {n_human} Human)\n")
+    print("The first request may take longer while the Space wakes up.\n")
 
-    print("== تقييم الكاشف (Detector) ==")
+    print("== Detector evaluation ==")
     detector_rows = evaluate_detector(df, api_base, args.threshold, session, args.timeout, args.retries)
     detector_metrics = confusion_and_f1(detector_rows)
-    print("\n== نتائج الكاشف ==")
+    print("\n== Detector results ==")
     print(json.dumps(detector_metrics, ensure_ascii=False, indent=2))
 
     humanizer_summary, score_reduction = None, []
     if not args.skip_humanizer:
-        print("\n== تقييم المُحسّن (Humanizer) ==")
+        print("\n== Humanizer evaluation ==")
         humanizer_results = evaluate_humanizer(
             df, api_base, args.threshold, session, args.timeout, args.retries, args.humanize_sample
         )
         humanizer_summary = summarize_humanizer(humanizer_results)
         if humanizer_summary:
-            print("\n== نتائج المُحسّن ==")
+            print("\n== Humanizer results ==")
             print(json.dumps(humanizer_summary, ensure_ascii=False, indent=2))
             score_reduction = build_score_reduction(humanizer_results)
 
@@ -204,7 +204,7 @@ def main():
         "schema_version": 1,
         "is_placeholder": False,
         "updated_at": date.today().isoformat(),
-        "dataset": f"AIRABIC — {len(df)} عينة خارجية ({n_ai} AI / {n_human} Human، فصحى)، غير مُستخدمة في تدريب النموذج (يُرجى التأكيد)",
+        "dataset": f"AIRABIC - {len(df)} external samples ({n_ai} AI / {n_human} Human, Modern Standard Arabic); confirm that these samples were not used for training",
         "models": {"detector": "AraBERTv02", "humanizer": "AraT5-base", "threshold": args.threshold},
         "detector": detector_metrics,
     }
@@ -213,8 +213,8 @@ def main():
     if score_reduction:
         benchmarks["score_reduction"] = score_reduction
     benchmarks["notes"] = (
-        "نتائج مقاسة فعلياً على مجموعة اختبار AIRABIC الخارجية عبر evaluate_detector.py. "
-        "راجعي ملاحظة احتمال التداخل مع بيانات التدريب في ملف الاختبار قبل اعتماد الأرقام في العرض النهائي."
+        "Measured results on the AIRABIC external test set using evaluate_detector.py. "
+        "Check for overlap with the model training data before reporting these metrics."
     )
 
     Path(args.out_json).write_text(json.dumps(benchmarks, ensure_ascii=False, indent=2), encoding="utf-8")
@@ -222,9 +222,9 @@ def main():
         args.out_csv, index=False, encoding="utf-8-sig"
     )
 
-    print(f"\nتم الحفظ:")
-    print(f"  - {args.out_json}  → انسخي محتواه مباشرة فوق benchmarks.json في المستودع")
-    print(f"  - {args.out_csv}   → تفاصيل كل عينة (للمراجعة أو للعرض)")
+    print("\nSaved output files:")
+    print(f"  - {args.out_json}  -> Copy its contents into benchmarks.json after review.")
+    print(f"  - {args.out_csv}   -> Per-sample predictions for review.")
 
 
 if __name__ == "__main__":
