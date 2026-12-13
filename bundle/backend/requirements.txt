@@ -7,3 +7,4 @@ arabert
 farasapy
 pyarabic
 gdown
+gradio>=5.0,<7
