@@ -36,8 +36,8 @@ from pydantic import BaseModel, Field
 DEFAULT_DETECTOR_FOLDER_ID = "1idp3TCcHrkog56Y5PuMBff9nF76G0ngf"
 DEFAULT_HUMANIZER_FOLDER_ID = ""  # هتحطي هنا (أو في env) رابط مجلد آلاء لما يوصلك
 
-DETECTOR_FOLDER_ID = os.environ.get("DETECTOR_FOLDER_ID", DEFAULT_DETECTOR_FOLDER_ID)
-HUMANIZER_FOLDER_ID = os.environ.get("HUMANIZER_FOLDER_ID", DEFAULT_HUMANIZER_FOLDER_ID)
+DETECTOR_FOLDER_ID = os.environ.get("DETECTOR_FOLDER_ID", DEFAULT_DETECTOR_FOLDER_ID).strip()
+HUMANIZER_FOLDER_ID = os.environ.get("HUMANIZER_FOLDER_ID", DEFAULT_HUMANIZER_FOLDER_ID).strip()
 
 DETECTOR_DIR = Path(os.environ.get("DETECTOR_DIR", "models/detector"))
 HUMANIZER_DIR = Path(os.environ.get("HUMANIZER_DIR", "models/humanizer"))
@@ -175,6 +175,8 @@ def split_into_chunks(text: str, min_len: int = 20) -> List[str]:
 
 class DetectRequest(BaseModel):
     text: str = Field(..., max_length=20000)
+    # Keep chunk labels consistent with the threshold selected in the frontend.
+    threshold: float = Field(60.0, ge=30.0, le=90.0)
 
 
 class Chunk(BaseModel):
@@ -195,7 +197,7 @@ class DetectResponse(BaseModel):
 
 class HumanizeRequest(BaseModel):
     chunks: List[Chunk]
-    threshold: float = 60.0
+    threshold: float = Field(60.0, ge=30.0, le=90.0)
 
 
 class HumanizeResponse(BaseModel):
@@ -226,10 +228,16 @@ def detect(req: DetectRequest):
 
     overall = ai_score_for_text(text)
     chunk_texts = split_into_chunks(text)
-    chunks = [
-        Chunk(id=i, text=ct, ai_prob=ai_score_for_text(ct), is_ai=ai_score_for_text(ct) >= 50.0)
-        for i, ct in enumerate(chunk_texts)
-    ]
+    chunks: List[Chunk] = []
+    for i, chunk_text in enumerate(chunk_texts):
+        # Run AraBERT once per chunk; reuse the score for both the score and label.
+        chunk_score = ai_score_for_text(chunk_text)
+        chunks.append(Chunk(
+            id=i,
+            text=chunk_text,
+            ai_prob=chunk_score,
+            is_ai=chunk_score >= req.threshold,
+        ))
     return DetectResponse(overall_ai_score=overall, chunks=chunks)
 
 
@@ -255,6 +263,12 @@ def rewrite_chunk(text: str) -> str:
 
 @app.post("/humanize", response_model=HumanizeResponse)
 def humanize(req: HumanizeRequest):
+    # Fail deterministically before running detection, even when no chunk crosses the threshold.
+    if not HUMANIZER_FOLDER_ID:
+        raise HTTPException(
+            status_code=503,
+            detail="نموذج المُحسّن غير متاح بعد — لم يتم ضبط HUMANIZER_FOLDER_ID.",
+        )
     if not req.chunks:
         raise HTTPException(400, "لا توجد مقاطع لإعادة الصياغة.")
 
@@ -265,15 +279,17 @@ def humanize(req: HumanizeRequest):
     for c in req.chunks:
         if c.ai_prob >= req.threshold:
             new_text = rewrite_chunk(c.text)
+            new_score = ai_score_for_text(new_text)
             new_chunks.append(HumanizedChunk(
                 id=c.id, text=new_text,
-                ai_prob=ai_score_for_text(new_text),
-                is_ai=ai_score_for_text(new_text) >= 50.0,
+                ai_prob=new_score,
+                is_ai=new_score >= req.threshold,
                 was_rewritten=True,
             ))
         else:
             new_chunks.append(HumanizedChunk(
-                id=c.id, text=c.text, ai_prob=c.ai_prob, is_ai=c.is_ai, was_rewritten=False,
+                id=c.id, text=c.text, ai_prob=c.ai_prob,
+                is_ai=c.ai_prob >= req.threshold, was_rewritten=False,
             ))
 
     new_overall = ai_score_for_text(" ".join(c.text for c in new_chunks))
