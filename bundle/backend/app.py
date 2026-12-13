@@ -8,7 +8,6 @@ from fastapi import FastAPI, HTTPException
 from fastapi.middleware.cors import CORSMiddleware
 from pydantic import BaseModel, Field
 
-
 DEFAULT_DETECTOR_FOLDER_ID = "1idp3TCcHrkog56Y5PuMBff9nF76G0ngf"
 DEFAULT_HUMANIZER_FOLDER_ID = ""
 
@@ -34,12 +33,10 @@ app.add_middleware(
     allow_headers=["*"],
 )
 
-
 _detector_pipeline = None
 _detector_prep = None
 _humanizer_tokenizer = None
 _humanizer_model = None
-
 
 def _download_drive_folder(folder_id: str, dest: Path) -> bool:
     """Download a Google Drive folder if it is not already available."""
@@ -56,7 +53,6 @@ def _download_drive_folder(folder_id: str, dest: Path) -> bool:
             f"Failed to download Google Drive folder ({folder_id}). Make sure link sharing is enabled."
         )
     return True
-
 
 def get_detector():
     """Load and cache the detector pipeline and AraBERT preprocessor."""
@@ -80,7 +76,6 @@ def get_detector():
         )
     return _detector_pipeline, _detector_prep
 
-
 def get_humanizer():
     global _humanizer_tokenizer, _humanizer_model
     if _humanizer_model is None:
@@ -100,8 +95,6 @@ def get_humanizer():
             _humanizer_model = _humanizer_model.to("cuda")
     return _humanizer_tokenizer, _humanizer_model
 
-
-
 def ai_score_for_text(text: str) -> float:
     """Return the AI probability percentage for a text."""
     text = text.strip()
@@ -116,9 +109,7 @@ def ai_score_for_text(text: str) -> float:
     is_ai_label = str(out["label"]).lower().startswith(AI_LABEL_PREFIX)
     return round(score if is_ai_label else 100.0 - score, 1)
 
-
 _SENTENCE_RE = re.compile(r"[^.!؟\n]+[.!؟]?")
-
 
 def split_into_chunks(text: str, min_len: int = 20) -> List[str]:
     """Split text into sentence-like chunks and merge very short parts."""
@@ -137,12 +128,9 @@ def split_into_chunks(text: str, min_len: int = 20) -> List[str]:
             merged.append(part)
     return merged
 
-
-
 class DetectRequest(BaseModel):
     text: str = Field(..., max_length=20000)
     threshold: float = Field(60.0, ge=30.0, le=90.0)
-
 
 class Chunk(BaseModel):
     id: int
@@ -150,29 +138,23 @@ class Chunk(BaseModel):
     ai_prob: float
     is_ai: bool
 
-
 class HumanizedChunk(Chunk):
     was_rewritten: bool
-
 
 class DetectResponse(BaseModel):
     overall_ai_score: float
     chunks: List[Chunk]
 
-
 class HumanizeRequest(BaseModel):
     chunks: List[Chunk]
     threshold: float = Field(60.0, ge=30.0, le=90.0)
-
 
 class HumanizeResponse(BaseModel):
     previous_ai_score: float
     overall_ai_score: float
     chunks: List[HumanizedChunk]
 
-
-
-@app.get("/")
+@app.get("/health")
 def health():
     return {
         "status": "ok",
@@ -180,7 +162,6 @@ def health():
         "detector_ready": _detector_pipeline is not None,
         "humanizer_configured": bool(HUMANIZER_FOLDER_ID),
     }
-
 
 @app.post("/detect", response_model=DetectResponse)
 def detect(req: DetectRequest):
@@ -201,7 +182,6 @@ def detect(req: DetectRequest):
         ))
     return DetectResponse(overall_ai_score=overall, chunks=chunks)
 
-
 def rewrite_chunk(text: str) -> str:
     """Rewrite one text chunk using AraT5-base."""
     import torch
@@ -220,7 +200,6 @@ def rewrite_chunk(text: str) -> str:
         )
     rewritten = tok.decode(out[0], skip_special_tokens=True).strip()
     return rewritten or text
-
 
 @app.post("/humanize", response_model=HumanizeResponse)
 def humanize(req: HumanizeRequest):
@@ -255,8 +234,6 @@ def humanize(req: HumanizeRequest):
     new_overall = ai_score_for_text(" ".join(c.text for c in new_chunks))
     return HumanizeResponse(previous_ai_score=prev_overall, overall_ai_score=new_overall, chunks=new_chunks)
 
-
-
 import gradio as gr
 import uvicorn
 
@@ -273,7 +250,7 @@ with gr.Blocks(title="Mirsad Arabic AI Detector") as gradio_demo:
         return result.model_dump()
     detect_button.click(_gradio_detect, inputs=sample_text, outputs=detect_output, api_name="detect_ui")
 
-app = gr.mount_gradio_app(app, gradio_demo, path="/ui")
+app = gr.mount_gradio_app(app, gradio_demo, path="/", gradio_api_url="http://localhost:7860/")
 
 if __name__ == "__main__":
     uvicorn.run(app, host="0.0.0.0", port=7860)
