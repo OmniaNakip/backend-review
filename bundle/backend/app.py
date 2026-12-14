@@ -85,6 +85,17 @@ def get_humanizer():
             str(HUMANIZER_DIR)
         ).to("cuda")
 
+        print("HUMANIZER TOKENIZER CLASS:", type(_humanizer_tokenizer).__name__)
+        print("TOKENIZER VOCAB SIZE:", _humanizer_tokenizer.vocab_size)
+        print("TOKENIZER LENGTH:", len(_humanizer_tokenizer))
+        print("MODEL VOCAB SIZE:", _humanizer_model.config.vocab_size)
+        print(
+            "MODEL EMBEDDING SIZE:",
+            _humanizer_model.get_input_embeddings().weight.shape[0]
+        )
+        print("PAD TOKEN ID:", _humanizer_tokenizer.pad_token_id)
+        print("EOS TOKEN ID:", _humanizer_tokenizer.eos_token_id)
+
     return _humanizer_tokenizer, _humanizer_model
 
 
