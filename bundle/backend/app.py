@@ -291,5 +291,97 @@ with gr.Blocks(title="Mirsad Arabic AI Detector") as demo:
     )
 
 
+
+
+# REST compatibility layer for the project frontend.
+# The frontend sends ordinary JSON requests to /detect and /humanize.
+# Keep the Gradio UI and its named endpoints available as well.
+from fastapi import HTTPException, Request
+from fastapi.responses import JSONResponse
+from fastapi.routing import APIRoute
+
+
+class DetectRequest(BaseModel):
+    text: str = Field(min_length=1)
+    threshold: float = 60.0
+
+
+class HumanizeRequest(BaseModel):
+    chunks: list[dict]
+    threshold: float = 60.0
+
+
+_ALLOWED_ORIGINS = {
+    origin.strip()
+    for origin in os.environ.get(
+        "ALLOWED_ORIGINS", "https://ahmed-hazem-1.github.io"
+    ).split(",")
+    if origin.strip()
+}
+
+
+def _cors_headers(origin: str | None) -> dict:
+    if origin and origin in _ALLOWED_ORIGINS:
+        return {
+            "Access-Control-Allow-Origin": origin,
+            "Vary": "Origin",
+            "Access-Control-Allow-Methods": "POST, OPTIONS",
+            "Access-Control-Allow-Headers": "Content-Type, Authorization",
+        }
+    return {}
+
+
+def _api_error(exc: Exception, origin: str | None):
+    message = str(exc)
+    status = 400 if isinstance(exc, (gr.Error, ValueError)) else 500
+    return JSONResponse(
+        status_code=status,
+        content={"detail": message},
+        headers=_cors_headers(origin),
+    )
+
+
+def detect_rest(payload: DetectRequest, request: Request):
+    origin = request.headers.get("origin")
+    try:
+        result, _ = detect_api(payload.text, payload.threshold)
+        return JSONResponse(content=result, headers=_cors_headers(origin))
+    except Exception as exc:
+        return _api_error(exc, origin)
+
+
+def humanize_rest(payload: HumanizeRequest, request: Request):
+    origin = request.headers.get("origin")
+    try:
+        result = humanize_api(payload.chunks, payload.threshold)
+        return JSONResponse(content=result, headers=_cors_headers(origin))
+    except Exception as exc:
+        return _api_error(exc, origin)
+
+
+def cors_preflight(request: Request):
+    origin = request.headers.get("origin")
+    return JSONResponse(
+        content={"ok": True},
+        headers=_cors_headers(origin),
+    )
+
+
 if __name__ == "__main__":
-    demo.queue().launch()
+    # Disable Gradio's Node SSR proxy so custom FastAPI routes reach Python.
+    demo.queue().launch(prevent_thread_lock=True, ssr_mode=False)
+
+    # Gradio creates its FastAPI app during launch().
+    # Put REST routes before Gradio catch-all routes.
+    api_routes = [
+        APIRoute("/detect", detect_rest, methods=["POST"]),
+        APIRoute("/humanize", humanize_rest, methods=["POST"]),
+        APIRoute("/detect", cors_preflight, methods=["OPTIONS"]),
+        APIRoute("/humanize", cors_preflight, methods=["OPTIONS"]),
+    ]
+    demo.app.router.routes[0:0] = api_routes
+
+    # Keep the process alive after registering the REST routes.
+    import time
+    while True:
+        time.sleep(3600)
