@@ -298,6 +298,7 @@ with gr.Blocks(title="Mirsad Arabic AI Detector") as demo:
 # Keep the Gradio UI and its named endpoints available as well.
 from fastapi import HTTPException, Request
 from fastapi.responses import JSONResponse
+from fastapi.routing import APIRoute
 
 
 class DetectRequest(BaseModel):
@@ -371,10 +372,14 @@ if __name__ == "__main__":
     demo.queue().launch(prevent_thread_lock=True, ssr_mode=False)
 
     # Gradio creates its FastAPI app during launch().
-    demo.app.add_api_route("/detect", detect_rest, methods=["POST"])
-    demo.app.add_api_route("/humanize", humanize_rest, methods=["POST"])
-    demo.app.add_api_route("/detect", cors_preflight, methods=["OPTIONS"])
-    demo.app.add_api_route("/humanize", cors_preflight, methods=["OPTIONS"])
+    # Put REST routes before Gradio catch-all routes.
+    api_routes = [
+        APIRoute("/detect", detect_rest, methods=["POST"]),
+        APIRoute("/humanize", humanize_rest, methods=["POST"]),
+        APIRoute("/detect", cors_preflight, methods=["OPTIONS"]),
+        APIRoute("/humanize", cors_preflight, methods=["OPTIONS"]),
+    ]
+    demo.app.router.routes[0:0] = api_routes
 
     # Keep the process alive after registering the REST routes.
     import time
