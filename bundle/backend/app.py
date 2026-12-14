@@ -18,7 +18,15 @@ HUMANIZER_FOLDER_ID = os.environ.get("HUMANIZER_FOLDER_ID", "").strip()
 DETECTOR_DIR = Path(os.environ.get("DETECTOR_DIR", "models/detector"))
 HUMANIZER_DIR = Path(os.environ.get("HUMANIZER_DIR", "models/humanizer"))
 DETECTOR_BASE_MODEL = "aubmindlab/bert-base-arabertv02"
-MAX_LEN = 256
+MAX_LEN = 256  # Detector input length
+HUMANIZER_MAX_LEN = 128
+HUMANIZER_GENERATION_KWARGS = {
+    "do_sample": True,
+    "temperature": 0.85,
+    "top_p": 0.92,
+    "top_k": 0,
+    "max_new_tokens": HUMANIZER_MAX_LEN,
+}
 AI_LABEL_PREFIX = "ai"
 
 _detector_pipeline = None
@@ -83,7 +91,17 @@ def get_humanizer():
         _humanizer_tokenizer = AutoTokenizer.from_pretrained(str(HUMANIZER_DIR))
         _humanizer_model = AutoModelForSeq2SeqLM.from_pretrained(
             str(HUMANIZER_DIR)
-        ).to("cuda")
+        ).to("cuda" if torch.cuda.is_available() else "cpu")
+        _humanizer_model.eval()
+
+        embedding_size = _humanizer_model.get_input_embeddings().weight.shape[0]
+        tokenizer_size = len(_humanizer_tokenizer)
+        if tokenizer_size > embedding_size:
+            raise RuntimeError(
+                "AraT5 tokenizer has more tokens than the model embeddings: "
+                f"tokenizer={tokenizer_size}, embeddings={embedding_size}. "
+                "The deployed tokenizer and model files may not belong together."
+            )
 
         print("HUMANIZER TOKENIZER CLASS:", type(_humanizer_tokenizer).__name__)
         print("TOKENIZER VOCAB SIZE:", _humanizer_tokenizer.vocab_size)
@@ -184,17 +202,13 @@ def rewrite_chunk(text: str) -> str:
         text,
         return_tensors="pt",
         truncation=True,
-        max_length=MAX_LEN,
-    ).to("cuda")
+        max_length=HUMANIZER_MAX_LEN,
+    ).to(model.device)
 
     with torch.no_grad():
         output = model.generate(
             **inputs,
-            max_new_tokens=128,
-            do_sample=False,
-            num_beams=4,
-            repetition_penalty=1.2,
-            no_repeat_ngram_size=3,
+            **HUMANIZER_GENERATION_KWARGS,
             num_return_sequences=1,
         )
 
