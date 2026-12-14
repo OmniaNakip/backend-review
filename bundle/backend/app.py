@@ -179,10 +179,11 @@ def rewrite_chunk(text: str) -> str:
     with torch.no_grad():
         output = model.generate(
             **inputs,
-            max_length=MAX_LEN,
-            do_sample=True,
-            temperature=0.85,
-            top_p=0.92,
+            max_new_tokens=128,
+            do_sample=False,
+            num_beams=4,
+            repetition_penalty=1.2,
+            no_repeat_ngram_size=3,
             num_return_sequences=1,
         )
 
